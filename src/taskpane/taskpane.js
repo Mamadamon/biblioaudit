@@ -578,6 +578,7 @@
     }
 
     entries.forEach(function (entry) {
+      entry.fullText = entry.description;        // DOI часто стоит в конце длинной записи
       entry.description = truncate(entry.description, CONFIG.maxDescriptionLength);
     });
 
@@ -761,6 +762,7 @@
       var record = {
         number: entry.number,
         description: entry.description,
+        fullText: entry.fullText,
         paragraphIndex: entry.paragraphIndex,
         language: language
       };
@@ -1422,7 +1424,7 @@
       .sort(function (a, b) { return b.count - a.count || a.number - b.number; })
       .slice(0, 5);
 
-    return {
+    var report = {
       generatedAt: new Date().toISOString(),
       options: {
         bulkThreshold: bulkThreshold,
@@ -1470,6 +1472,15 @@
       },
       verdict: verdict
     };
+
+    // Неперечислимое свойство: нужно для проверки DOI, но не попадает в JSON-отчёт.
+    Object.defineProperty(report, "doiSources", {
+      value: allEntries.map(function (entry) {
+        return { number: entry.number, language: entry.language, text: entry.fullText };
+      })
+    });
+
+    return report;
   }
 
   /* ===========================================================================
@@ -1697,6 +1708,19 @@
     if (diagnosticLines.length) {
       out.push("Диагностика парсинга:");
       diagnosticLines.forEach(function (line) { out.push("- " + line); });
+      out.push("");
+    }
+
+    // --- 6: только если пользователь запускал проверку DOI ----------------
+    if (report.doiCheck) {
+      var doiSection = window.BiblioAuditDoi.buildReportSection(report.doiCheck);
+      out.push("## " + doiSection.title);
+      out.push("");
+      out.push(doiSection.summary);
+      out.push("");
+      doiSection.items.forEach(function (line) { out.push("- " + line); });
+      if (doiSection.items.length) out.push("");
+      out.push(doiSection.caveat);
       out.push("");
     }
 
@@ -2008,6 +2032,15 @@
       blocks.push({ type: "p", text: "Диагностика парсинга: " + diagnostics.join("; ") + "." });
     }
 
+    // --- 6: только если пользователь запускал проверку DOI ----------------
+    if (report.doiCheck) {
+      var doiSection = window.BiblioAuditDoi.buildReportSection(report.doiCheck);
+      blocks.push({ type: "h", text: doiSection.title });
+      blocks.push({ type: "p", text: doiSection.summary });
+      doiSection.items.forEach(function (line) { blocks.push({ type: "li", text: line }); });
+      blocks.push({ type: "p", text: doiSection.caveat });
+    }
+
     return blocks;
   }
 
@@ -2039,6 +2072,10 @@
     dom.compatTitle = document.getElementById("compat-title");
     dom.compatText = document.getElementById("compat-text");
     dom.hostInfo = document.getElementById("host-info");
+    dom.doiPanel = document.getElementById("doi-panel");
+    dom.doiButton = document.getElementById("check-doi");
+    dom.doiStatus = document.getElementById("doi-status");
+    dom.doiResults = document.getElementById("doi-results");
   }
 
   /** Безопасная запись текста: отсутствие узла не должно ронять весь аудит. */
@@ -2060,6 +2097,7 @@
       isLoading ? "Анализ документа…" : "Провести аудит";
     dom.skeleton.hidden = !isLoading;
     if (isLoading) {
+      resetDoiPanel();
       dom.results.hidden = true;
       dom.exportPanel.hidden = true;
       dom.emptyState.hidden = true;
@@ -2698,7 +2736,7 @@
    * 9. CONTROLLER
    * =========================================================================*/
 
-  var state = { report: null };
+  var state = { report: null, doiRun: 0, doiCache: new Map() };
 
   function readOptions() {
     var threshold = parseInt(dom.bulkThreshold.value, 10);
@@ -2753,12 +2791,96 @@
 
       setLoading(false);
       renderReport(report);
+      showDoiPanel(report);
       setStatus(dom.exportStatus, "");
       setText(dom.exportFileName, "Файл отчёта: " + buildExportFileName(report) + ".docx");
     } catch (error) {
       setLoading(false);
       setStatus(dom.status, "Аудит прерван.", "error");
       showError(describeError(error));
+    }
+  }
+
+  /** Скрывает панель DOI и отменяет незавершённую проверку прежнего отчёта. */
+  function resetDoiPanel() {
+    state.doiRun++;
+    if (!dom.doiPanel) return;
+    dom.doiPanel.hidden = true;
+    dom.doiResults.innerHTML = "";
+    setStatus(dom.doiStatus, "");
+  }
+
+  function setDoiButton(label, isBusy, isDisabled) {
+    dom.doiButton.querySelector(".ba-btn__label").textContent = label;
+    dom.doiButton.classList.toggle("is-loading", isBusy);
+    dom.doiButton.disabled = isBusy || isDisabled;
+  }
+
+  /** Показывает кнопку проверки. Запросов здесь нет. */
+  function showDoiPanel(report) {
+    if (!dom.doiPanel || !window.BiblioAuditDoi) return;
+    var count = window.BiblioAuditDoi.planDois(report.doiSources).dois.length;
+    dom.doiPanel.hidden = false;
+    setDoiButton(count ? "Проверить DOI в Crossref (" + count + ")" : "DOI в списке не найдены", false, !count);
+  }
+
+  function renderDoiCheck(check) {
+    var tones = { found: "neutral", mismatch: "warning", notfound: "danger", error: "warning" };
+    var order = { mismatch: 0, notfound: 1, error: 2, found: 3 };
+    var c = check.counts;
+
+    var items = check.items.slice().sort(function (a, b) {
+      return order[a.status] - order[b.status] || a.number - b.number;
+    });
+
+    dom.doiResults.innerHTML =
+      '<div class="ba-stats">' +
+        statTile(c.found, "найдено", c.found ? "success" : "") +
+        statTile(c.mismatch, "расходятся", c.mismatch ? "warning" : "") +
+        statTile(c.notfound, "не найдено", c.notfound ? "danger" : "") +
+        statTile(c.error, "ошибка сети", c.error ? "warning" : "") +
+      "</div>" +
+      '<div class="ba-list">' + items.map(function (item) {
+        return '<div class="ba-item ba-item--' + tones[item.status] + '"><div class="ba-item__body">' +
+          '<div class="ba-item__text">' + escapeHtml(window.BiblioAuditDoi.describeItem(item)) + "</div>" +
+        "</div></div>";
+      }).join("") + "</div>" +
+      '<p class="ba-doi__hint">' + escapeHtml(check.caveat) + "</p>";
+  }
+
+  async function handleCheckDoi() {
+    var report = state.report;
+    if (!report) return;
+
+    var run = ++state.doiRun;
+    var isCurrent = function () { return run === state.doiRun; };
+
+    setDoiButton("Проверка DOI…", true, true);
+    setStatus(dom.doiStatus, "Запрос к Crossref…");
+
+    try {
+      var check = await window.BiblioAuditDoi.checkDois(report.doiSources, {
+        cache: state.doiCache,
+        isCancelled: function () { return !isCurrent(); },
+        onProgress: function (done, total) {
+          if (isCurrent()) setStatus(dom.doiStatus, "Проверено " + done + " из " + total + "…");
+        }
+      });
+      if (!check || !isCurrent()) return;
+
+      report.doiCheck = check;
+      renderDoiCheck(check);
+      setStatus(
+        dom.doiStatus,
+        check.counts.error
+          ? "Часть DOI не проверена. Повторный запуск запросит только их."
+          : "Проверка завершена, результат добавлен в экспорт отчёта.",
+        check.counts.error ? "error" : "success"
+      );
+    } catch (error) {
+      if (isCurrent()) setStatus(dom.doiStatus, "Проверка DOI не выполнена: " + describeError(error), "error");
+    } finally {
+      if (isCurrent()) setDoiButton("Проверить ещё раз", false, false);
     }
   }
 
@@ -2834,6 +2956,7 @@
       handleCopy(reportToJson, "JSON-отчёт");
     });
     dom.insertReport.addEventListener("click", handleInsertReport);
+    if (dom.doiButton) dom.doiButton.addEventListener("click", handleCheckDoi);
 
     dom.bulkThreshold.addEventListener("change", function () {
       readOptions();

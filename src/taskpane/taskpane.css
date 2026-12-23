@@ -841,6 +841,16 @@ ul, ol { padding: 0; list-style: none; }
   overflow-wrap: anywhere;
 }
 
+/* --- 10.9 DOI check panel --- */
+.ba-doi__hint {
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: var(--slate-500);
+  overflow-wrap: anywhere;
+}
+
+#doi-results > * { margin: 10px 0 0; }
+
 /* --------------------------------------------------------------------------
    11. Narrow pane adjustments
    -------------------------------------------------------------------------- */

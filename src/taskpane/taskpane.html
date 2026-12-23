@@ -120,6 +120,24 @@
     <section class="ba-results" id="results" hidden></section>
 
     <!-- ============================================================= -->
+    <!-- DOI check (network requests only on click)                    -->
+    <!-- ============================================================= -->
+    <section class="ba-card" id="doi-panel" aria-labelledby="doi-title" hidden>
+      <h2 class="ba-card__title" id="doi-title">Проверка DOI</h2>
+      <p class="ba-doi__hint">
+        По нажатию кнопки в Crossref (api.crossref.org) отправляются только DOI из списка
+        литературы. Текст рукописи, описания источников и адрес почты не передаются.
+        Как при любом запросе в интернет, сервис видит ваш IP-адрес.
+      </p>
+      <button class="ba-btn ba-btn--secondary" id="check-doi" type="button">
+        <span class="ba-btn__spinner" aria-hidden="true"></span>
+        <span class="ba-btn__label">Проверить DOI в Crossref</span>
+      </button>
+      <p class="ba-status" id="doi-status" role="status" aria-live="polite"></p>
+      <div id="doi-results"></div>
+    </section>
+
+    <!-- ============================================================= -->
     <!-- Export actions                                                -->
     <!-- ============================================================= -->
     <section class="ba-card ba-export" id="export-panel" hidden>
@@ -156,6 +174,7 @@
     <span id="host-info">Инициализация…</span>
   </footer>
 
+  <script src="doi-check.js"></script>
   <script src="taskpane.js"></script>
 </body>
 </html>
