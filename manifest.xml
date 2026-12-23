@@ -38,15 +38,10 @@
   </Hosts>
 
   <!--
-    WordApi 1.3 is required for:
-      * paragraph.listItemOrNullObject / listString (auto-numbered reference lists)
-      * paragraph.styleBuiltIn (report insertion)
+    WordApi 1.3 is checked at run time in taskpane.js, not declared here:
+    with a <Requirements> element Word hides the add-in where the set is missing,
+    and the user never sees the explanation shown by the pane.
   -->
-  <Requirements>
-    <Sets DefaultMinVersion="1.3">
-      <Set Name="WordApi" MinVersion="1.3" />
-    </Sets>
-  </Requirements>
 
   <DefaultSettings>
     <SourceLocation DefaultValue="https://localhost:3000/src/taskpane/taskpane.html" />

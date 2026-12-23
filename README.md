@@ -59,4 +59,6 @@ npm run register   # в другом окне терминала: npm start не
 .\deploy\prepare-release.ps1 -BaseUrl "https://mamadamon.github.io/biblioaudit"
 ```
 
+Манифест не объявляет требование WordApi 1.3, иначе старый Word скрывает надстройку без объяснений. Поэтому раздавайте новый манифест только вместе с версией `taskpane.js`, которая сама проверяет WordApi и сообщает о неподдерживаемом Word.
+
 В `dist\site` появится статика, в `dist\installer` манифест с рабочим адресом и файлы установки и удаления.
