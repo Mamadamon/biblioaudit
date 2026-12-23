@@ -2812,7 +2812,9 @@
 
   function setDoiButton(label, isBusy, isDisabled) {
     dom.doiButton.querySelector(".ba-btn__label").textContent = label;
-    dom.doiButton.classList.toggle("is-loading", isBusy);
+    // Без второго аргумента toggle(): Internet Explorer 11 его игнорирует.
+    if (isBusy) dom.doiButton.classList.add("is-loading");
+    else dom.doiButton.classList.remove("is-loading");
     dom.doiButton.disabled = isBusy || isDisabled;
   }
 
@@ -2848,7 +2850,8 @@
       '<p class="ba-doi__hint">' + escapeHtml(check.caveat) + "</p>";
   }
 
-  async function handleCheckDoi() {
+  /** Без async/await: иначе старые веб-компоненты Office не разберут весь файл. */
+  function handleCheckDoi() {
     var report = state.report;
     if (!report) return;
 
@@ -2858,14 +2861,13 @@
     setDoiButton("Проверка DOI…", true, true);
     setStatus(dom.doiStatus, "Запрос к Crossref…");
 
-    try {
-      var check = await window.BiblioAuditDoi.checkDois(report.doiSources, {
-        cache: state.doiCache,
-        isCancelled: function () { return !isCurrent(); },
-        onProgress: function (done, total) {
-          if (isCurrent()) setStatus(dom.doiStatus, "Проверено " + done + " из " + total + "…");
-        }
-      });
+    window.BiblioAuditDoi.checkDois(report.doiSources, {
+      cache: state.doiCache,
+      isCancelled: function () { return !isCurrent(); },
+      onProgress: function (done, total) {
+        if (isCurrent()) setStatus(dom.doiStatus, "Проверено " + done + " из " + total + "…");
+      }
+    }).then(function (check) {
       if (!check || !isCurrent()) return;
 
       report.doiCheck = check;
@@ -2877,11 +2879,11 @@
           : "Проверка завершена, результат добавлен в экспорт отчёта.",
         check.counts.error ? "error" : "success"
       );
-    } catch (error) {
+    }).then(null, function (error) {
       if (isCurrent()) setStatus(dom.doiStatus, "Проверка DOI не выполнена: " + describeError(error), "error");
-    } finally {
+    }).then(function () {
       if (isCurrent()) setDoiButton("Проверить ещё раз", false, false);
-    }
+    });
   }
 
   /** Turn an Office.js OfficeExtension.Error (or any throwable) into a readable line. */
