@@ -69,8 +69,12 @@ html, body { height: 100%; }
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  /* IE11 has no custom properties: literals keep the pane readable there. */
+  background: #f1f5f9;
   background: var(--bg);
+  color: #1e293b;
   color: var(--slate-800);
+  font-family: "Segoe UI", Arial, sans-serif;
   font-family: var(--font-ui);
   font-size: 13px;
   line-height: 1.5;
@@ -100,7 +104,9 @@ ul, ol { padding: 0; list-style: none; }
   align-items: center;
   gap: 10px;
   padding: 12px var(--pad);
+  background: #0f172a;
   background: linear-gradient(135deg, var(--slate-900), var(--slate-800));
+  color: #f8fafc;
   color: var(--slate-50);
   box-shadow: var(--shadow-md);
 }
@@ -372,13 +378,17 @@ ul, ol { padding: 0; list-style: none; }
 
 .ba-alert {
   border-radius: var(--radius);
+  padding: 12px 14px;
   padding: 12px var(--pad);
   border: 1px solid;
 }
 
 .ba-alert--error {
+  background: #fef2f2;
   background: var(--danger-soft);
+  border-color: #fecaca;
   border-color: var(--danger-border);
+  color: #b91c1c;
   color: var(--danger);
 }
 

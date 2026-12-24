@@ -235,6 +235,13 @@
     return out;
   }
 
+  /** Sorted unique integers. IE11 ignores the argument of `new Set(array)`. */
+  function uniqueNumbers(numbers) {
+    var set = new Set();
+    numbers.forEach(function (n) { set.add(n); });
+    return sortedNumbers(set);
+  }
+
   /** Compress [1,2,3,7,9,10] into "1–3, 7, 9–10" for compact reporting. */
   function compressRanges(numbers) {
     if (!numbers.length) return "—";
@@ -256,7 +263,7 @@
 
   function truncate(value, limit) {
     var text = String(value == null ? "" : value);
-    return text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + "…";
+    return text.length <= limit ? text : text.slice(0, limit - 1).replace(/\s+$/, "") + "…";
   }
 
   /* ===========================================================================
@@ -582,7 +589,7 @@
     });
 
     // Numbering gaps: declared 1..max but some ordinals never appear.
-    var declared = sortedNumbers(new Set(entries.map(function (e) { return e.number; })));
+    var declared = uniqueNumbers(entries.map(function (e) { return e.number; }));
     var gaps = [];
     if (declared.length) {
       for (var n = 1; n <= declared[declared.length - 1]; n++) {
@@ -593,7 +600,7 @@
     return {
       entries: entries,
       byNumber: byNumber,
-      duplicates: sortedNumbers(new Set(duplicates)),
+      duplicates: uniqueNumbers(duplicates),
       unnumbered: unnumbered,
       gaps: gaps,
       consumed: consumed
@@ -781,7 +788,7 @@
       if (!list.byNumber.has(n)) list.gaps.push(n);
     }
 
-    list.duplicates = sortedNumbers(new Set(list.duplicates));
+    list.duplicates = uniqueNumbers(list.duplicates);
     list.maxNumber = max;
     list.deadCount = 0;
   }
@@ -1373,8 +1380,8 @@
       numberingGaps = numberingGaps.concat(aggregate.gaps);
       unnumberedLines = unnumberedLines.concat(aggregate.unnumbered);
     }
-    duplicateNumbers = sortedNumbers(new Set(duplicateNumbers));
-    numberingGaps = sortedNumbers(new Set(numberingGaps));
+    duplicateNumbers = uniqueNumbers(duplicateNumbers);
+    numberingGaps = uniqueNumbers(numberingGaps);
 
     var resolvedCited = totalReferences - deadSources.length;
 
@@ -2025,6 +2032,8 @@
     dom.status = document.getElementById("status");
     dom.skeleton = document.getElementById("skeleton");
     dom.errorBanner = document.getElementById("error-banner");
+    dom.errorTitle = document.getElementById("error-title");
+    dom.controls = document.getElementById("controls");
     dom.errorText = document.getElementById("error-text");
     dom.results = document.getElementById("results");
     dom.exportPanel = document.getElementById("export-panel");
@@ -2049,13 +2058,15 @@
   function setStatus(node, message, state) {
     if (!node) return;
     node.textContent = message || "";
-    node.classList.remove("is-error", "is-success");
+    node.classList.remove("is-error");      // IE11 accepts one class per call
+    node.classList.remove("is-success");
     if (state) node.classList.add("is-" + state);
   }
 
   function setLoading(isLoading) {
     dom.runButton.disabled = isLoading;
-    dom.runButton.classList.toggle("is-loading", isLoading);
+    if (isLoading) dom.runButton.classList.add("is-loading");
+    else dom.runButton.classList.remove("is-loading");
     dom.runButton.querySelector(".ba-btn__label").textContent =
       isLoading ? "Анализ документа…" : "Провести аудит";
     dom.skeleton.hidden = !isLoading;
@@ -2430,40 +2441,44 @@
    * because Word does not include them in paragraph.text.
    */
   function readDocumentParagraphs() {
-    return Word.run(async function (context) {
+    return Word.run(function (context) {
       var paragraphCollection = context.document.body.paragraphs;
+      var items;
+      var listRefs;
+
       paragraphCollection.load("items/text,items/style,items/isListItem");
-      await context.sync();
 
-      var items = paragraphCollection.items;
+      return context.sync().then(function () {
+        items = paragraphCollection.items;
 
-      // Second round-trip: resolve auto-numbering labels.
-      var listRefs = items.map(function (paragraph) {
-        var listItem = paragraph.listItemOrNullObject;
-        listItem.load("listString,isNullObject");
-        return listItem;
-      });
-      await context.sync();
+        // Second round-trip: resolve auto-numbering labels.
+        listRefs = items.map(function (paragraph) {
+          var listItem = paragraph.listItemOrNullObject;
+          listItem.load("listString,isNullObject");
+          return listItem;
+        });
+        return context.sync();
+      }).then(function () {
+        return items.map(function (paragraph, index) {
+          // Word emits CR, vertical tab (soft line break) and NBSP inside paragraph text.
+          var text = String(paragraph.text == null ? "" : paragraph.text)
+            .replace(/[\r\u000B\u00A0]/g, " ");
 
-      return items.map(function (paragraph, index) {
-        // Word emits CR, vertical tab (soft line break) and NBSP inside paragraph text.
-        var text = String(paragraph.text == null ? "" : paragraph.text)
-          .replace(/[\r\u000B\u00A0]/g, " ");
+          var listString = "";
+          var ref = listRefs[index];
+          if (ref && ref.isNullObject === false && ref.listString) {
+            listString = String(ref.listString);
+          }
 
-        var listString = "";
-        var ref = listRefs[index];
-        if (ref && ref.isNullObject === false && ref.listString) {
-          listString = String(ref.listString);
-        }
-
-        return {
-          index: index,
-          text: text,
-          listString: listString,
-          isListItem: !!paragraph.isListItem,
-          style: paragraph.style || "",
-          effective: listString ? listString + " " + text.trim() : text
-        };
+          return {
+            index: index,
+            text: text,
+            listString: listString,
+            isListItem: !!paragraph.isListItem,
+            style: paragraph.style || "",
+            effective: listString ? listString + " " + text.trim() : text
+          };
+        });
       });
     });
   }
@@ -2476,7 +2491,7 @@
 
     var lines = reportToDocumentLines(report);
 
-    return Word.run(async function (context) {
+    return Word.run(function (context) {
       var body = context.document.body;
 
       body.insertParagraph("", Word.InsertLocation.end);
@@ -2498,7 +2513,7 @@
         } catch (e) { /* style unavailable in template */ }
       }
 
-      await context.sync();
+      return context.sync();
     });
   }
 
@@ -2634,7 +2649,7 @@
    * as the document Title property and as the first paragraph of the report.
    */
   function exportReportToWordFile(report, fileName) {
-    return Word.run(async function (context) {
+    return Word.run(function (context) {
       var application = context.application;
 
       if (!application || typeof application.createDocument !== "function") {
@@ -2645,19 +2660,20 @@
       }
 
       var newDocument = application.createDocument();
-      await context.sync();
 
-      var body = newDocument.body;
-      body.clear();
+      return context.sync().then(function () {
+        var body = newDocument.body;
+        body.clear();
 
-      writeBlocks(body, buildExportBlocks(report, fileName));
+        writeBlocks(body, buildExportBlocks(report, fileName));
 
-      try { newDocument.properties.title = fileName; } catch (error) { /* properties unavailable */ }
+        try { newDocument.properties.title = fileName; } catch (error) { /* properties unavailable */ }
 
-      await context.sync();
-
-      newDocument.open();
-      await context.sync();
+        return context.sync();
+      }).then(function () {
+        newDocument.open();
+        return context.sync();
+      });
     });
   }
 
@@ -2665,16 +2681,27 @@
    * 8. CLIPBOARD
    * =========================================================================*/
 
-  async function copyToClipboard(text) {
+  /**
+   * Copy text and report the outcome through done(succeeded).
+   * A callback, not a Promise: IE11 has no native Promise.
+   */
+  function copyToClipboard(text, done) {
     try {
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-        return true;
+        navigator.clipboard.writeText(text).then(
+          function () { done(true); },
+          // Some Word webviews block the async API.
+          function () { done(copyWithTextarea(text)); }
+        );
+        return;
       }
     } catch (error) {
-      // Fall through to the legacy path: some Word webviews block the async API.
+      // Fall through to the legacy path.
     }
+    done(copyWithTextarea(text));
+  }
 
+  function copyWithTextarea(text) {
     var textarea = document.createElement("textarea");
     textarea.value = text;
     textarea.setAttribute("readonly", "");
@@ -2713,14 +2740,25 @@
     };
   }
 
-  async function handleRunAudit() {
+  /** Run a promise-returning action; a synchronous throw goes to onError too. */
+  function runAsync(action, onSuccess, onError) {
+    try {
+      action().then(onSuccess).then(null, onError);
+    } catch (error) {
+      onError(error);
+    }
+  }
+
+  function handleRunAudit() {
+    var options;
+
     setLoading(true);
     setStatus(dom.status, "Чтение абзацев документа…");
 
-    try {
-      var options = readOptions();
-      var paragraphs = await readDocumentParagraphs();
-
+    runAsync(function () {
+      options = readOptions();
+      return readDocumentParagraphs();
+    }, function (paragraphs) {
       if (!paragraphs.length) {
         setLoading(false);
         setStatus(dom.status, "Документ пуст — анализировать нечего.", "error");
@@ -2755,11 +2793,11 @@
       renderReport(report);
       setStatus(dom.exportStatus, "");
       setText(dom.exportFileName, "Файл отчёта: " + buildExportFileName(report) + ".docx");
-    } catch (error) {
+    }, function (error) {
       setLoading(false);
       setStatus(dom.status, "Аудит прерван.", "error");
       showError(describeError(error));
-    }
+    });
   }
 
   /** Turn an Office.js OfficeExtension.Error (or any throwable) into a readable line. */
@@ -2774,54 +2812,62 @@
     return parts.length ? parts.join(" | ") : String(error);
   }
 
-  async function handleCopy(serializer, label) {
+  function handleCopy(serializer, label) {
     if (!state.report) return;
-    var ok = await copyToClipboard(serializer(state.report));
-    setStatus(
-      dom.exportStatus,
-      ok ? label + " скопирован в буфер обмена." : "Буфер обмена недоступен в этом окружении.",
-      ok ? "success" : "error"
-    );
+    copyToClipboard(serializer(state.report), function (ok) {
+      setStatus(
+        dom.exportStatus,
+        ok ? label + " скопирован в буфер обмена." : "Буфер обмена недоступен в этом окружении.",
+        ok ? "success" : "error"
+      );
+    });
   }
 
-  async function handleInsertReport() {
+  function handleInsertReport() {
     if (!state.report) return;
     dom.insertReport.disabled = true;
     setStatus(dom.exportStatus, "Вставка отчёта в конец документа…");
-    try {
-      await insertReportIntoDocument(state.report);
+
+    runAsync(function () {
+      return insertReportIntoDocument(state.report);
+    }, function () {
       setStatus(dom.exportStatus, "Отчёт добавлен в конец документа.", "success");
-    } catch (error) {
+      dom.insertReport.disabled = false;
+    }, function (error) {
       setStatus(dom.exportStatus, "Не удалось вставить отчёт.", "error");
       showError(describeError(error));
-    } finally {
       dom.insertReport.disabled = false;
-    }
+    });
   }
 
-  async function handleExportDocx() {
+  function handleExportDocx() {
     if (!state.report) return;
 
     var fileName = buildExportFileName(state.report);
+
+    function release() {
+      dom.exportDocx.disabled = false;
+      dom.exportDocx.classList.remove("is-loading");
+    }
 
     dom.exportDocx.disabled = true;
     dom.exportDocx.classList.add("is-loading");
     setStatus(dom.exportStatus, "Формирование документа «" + fileName + "»…");
 
-    try {
-      await exportReportToWordFile(state.report, fileName);
+    runAsync(function () {
+      return exportReportToWordFile(state.report, fileName);
+    }, function () {
       setStatus(
         dom.exportStatus,
         "Отчёт открыт в новом окне Word. Сохраните его (Ctrl+S) — имя «" + fileName + "» уже подставлено.",
         "success"
       );
-    } catch (error) {
+      release();
+    }, function (error) {
       setStatus(dom.exportStatus, "Не удалось создать файл отчёта.", "error");
       showError(describeError(error));
-    } finally {
-      dom.exportDocx.disabled = false;
-      dom.exportDocx.classList.remove("is-loading");
-    }
+      release();
+    });
   }
 
   function bindEvents() {
@@ -2845,9 +2891,83 @@
    * 10. BOOTSTRAP
    * =========================================================================*/
 
-  Office.onReady(function (info) {
-    cacheDom();
+  /** How long an old webview may stay silent before the pane explains itself. */
+  var LEGACY_READY_TIMEOUT = 15000;
 
+  /** Internet Explorer engine (Trident): add-in webview of old Word versions. */
+  function isLegacyWebview() {
+    return !!(window.document && window.document.documentMode);
+  }
+
+  /** Word build number, e.g. "16.0.4266.1001"; empty when Office.js does not report it. */
+  function wordVersion() {
+    var diagnostics = Office.context && Office.context.diagnostics;
+    return (diagnostics && diagnostics.version) || "";
+  }
+
+  /** Replace the controls with an explanation and a way out. */
+  function showUnsupported(reason, details) {
+    setText(dom.errorTitle, "Эта версия Word не поддерживается");
+    showError(
+      reason + " Для аудита в этой версии Word используйте VBA-версию BiblioAudit " +
+      "(файл BiblioAudit.dot) или откройте документ в Word 2021 и новее либо в Microsoft 365."
+    );
+    dom.errorText.classList.add("ba-alert__body--prose");
+    dom.runButton.disabled = true;
+    if (dom.controls) dom.controls.hidden = true;
+    dom.emptyState.hidden = true;
+    setText(dom.hostInfo, details);
+  }
+
+  function hideUnsupported() {
+    setText(dom.errorTitle, "Сбой выполнения");
+    dom.errorText.classList.remove("ba-alert__body--prose");
+    dom.errorBanner.hidden = true;
+    dom.runButton.disabled = false;
+    if (dom.controls) dom.controls.hidden = false;
+    dom.emptyState.hidden = false;
+  }
+
+  function start() {
+    // Office.js itself may fail to load or to parse in an old webview.
+    if (typeof Office === "undefined" || typeof Office.onReady !== "function") {
+      cacheDom();
+      if (isLegacyWebview()) {
+        showUnsupported(
+          "Библиотека Office.js не загрузилась во встроенном браузере Internet Explorer.",
+          "Office.js недоступен · Internet Explorer"
+        );
+      } else {
+        showError("Не удалось загрузить Office.js. Проверьте подключение к интернету и откройте панель заново.");
+        dom.runButton.disabled = true;
+        setText(dom.hostInfo, "Office.js недоступен");
+      }
+      return;
+    }
+
+    var timer = null;
+    var timedOut = false;
+
+    if (isLegacyWebview()) {
+      timer = setTimeout(function () {
+        timedOut = true;
+        cacheDom();
+        showUnsupported(
+          "Word не ответил на запрос надстройки во встроенном браузере Internet Explorer.",
+          "Office.js не отвечает · Internet Explorer"
+        );
+      }, LEGACY_READY_TIMEOUT);
+    }
+
+    Office.onReady(function (info) {
+      clearTimeout(timer);
+      cacheDom();
+      if (timedOut) hideUnsupported();       // Word ответил позже срока
+      initialise(info);
+    });
+  }
+
+  function initialise(info) {
     if (info.host !== Office.HostType.Word) {
       dom.hostInfo.textContent = "Неподдерживаемое приложение: " + (info.host || "неизвестно");
       showError("BiblioAudit работает только в Microsoft Word.");
@@ -2856,9 +2976,11 @@
     }
 
     if (!Office.context.requirements.isSetSupported("WordApi", "1.3")) {
-      dom.hostInfo.textContent = "WordApi 1.3 недоступен";
-      showError("Требуется WordApi 1.3 или выше. Обновите Microsoft Word.");
-      dom.runButton.disabled = true;
+      var version = wordVersion();
+      showUnsupported(
+        "Надстройке нужен набор функций WordApi 1.3, которого в установленном Word нет.",
+        "WordApi 1.3 недоступен" + (version ? " · Word " + version : "")
+      );
       return;
     }
 
@@ -2878,7 +3000,7 @@
       "Word · " + (info.platform || "desktop") + " · WordApi 1.3 · BiblioAudit 1.0.0" +
       (format.extension ? " · ." + format.extension : "");
     setStatus(dom.status, "Готов к аудиту.");
-  });
+  }
 
   /* Expose the pure core for unit tests / console experiments. */
   window.BiblioAudit = {
@@ -2903,4 +3025,6 @@
     compressRanges: compressRanges,
     CONFIG: CONFIG
   };
+
+  start();
 })();
