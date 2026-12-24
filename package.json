@@ -1,0 +1,19 @@
+{
+  "name": "biblioaudit-assistant",
+  "version": "1.0.0",
+  "description": "Word Task Pane Add-in: bidirectional GOST citation audit",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "certs": "office-addin-dev-certs install --machine",
+    "start": "node dev-server.js",
+    "validate": "office-addin-manifest validate manifest.xml",
+    "register": "office-addin-dev-settings register manifest.xml",
+    "unregister": "office-addin-dev-settings unregister manifest.xml"
+  },
+  "devDependencies": {
+    "office-addin-dev-certs": "^1.13.0",
+    "office-addin-dev-settings": "^3.1.2",
+    "office-addin-manifest": "^1.13.0"
+  }
+}

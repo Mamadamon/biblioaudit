@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  BiblioAudit Assistant — Word Task Pane Add-in
+  Bidirectional audit of GOST-style numeric citations against the reference list.
+
+  Endpoints default to the local dev server (https://localhost:3000).
+  For production, replace every occurrence of https://localhost:3000 with your
+  HTTPS host (e.g. https://addins.example.org/biblioaudit) and keep <AppDomains> in sync.
+-->
+<OfficeApp
+  xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+  xsi:type="TaskPaneApp">
+
+  <!-- Unique add-in identity. Generate a fresh GUID for every distinct deployment. -->
+  <Id>b8f2c1d4-9a3e-4f57-8c6b-2d5e7a1f0c93</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>BiblioAudit</ProviderName>
+  <DefaultLocale>ru-RU</DefaultLocale>
+
+  <DisplayName DefaultValue="BiblioAudit Assistant" />
+  <Description DefaultValue="Аудит академической честности цитирования: сверка внутритекстовых ссылок ГОСТ со списком литературы, поиск мёртвых источников, фантомных ссылок и пакетных интервалов." />
+
+  <IconUrl DefaultValue="https://localhost:3000/assets/icon-64.png" />
+  <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-80.png" />
+  <SupportUrl DefaultValue="https://localhost:3000/" />
+
+  <!-- Every domain the task pane is allowed to navigate to. -->
+  <AppDomains>
+    <AppDomain>https://localhost:3000</AppDomain>
+  </AppDomains>
+
+  <!-- Word only. "Document" is the manifest host name for Microsoft Word. -->
+  <Hosts>
+    <Host Name="Document" />
+  </Hosts>
+
+  <!--
+    WordApi 1.3 is checked at run time in taskpane.js, not declared here:
+    with a <Requirements> element Word hides the add-in where the set is missing,
+    and the user never sees the explanation shown by the pane.
+  -->
+
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://localhost:3000/src/taskpane/taskpane.html" />
+  </DefaultSettings>
+
+  <!-- Read is needed for the audit; Write is needed for "insert report into document". -->
+  <Permissions>ReadWriteDocument</Permissions>
+
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="BiblioAudit.Group">
+                <Label resid="BiblioAudit.GroupLabel" />
+                <Icon>
+                  <bt:Image size="16" resid="BiblioAudit.Icon16" />
+                  <bt:Image size="32" resid="BiblioAudit.Icon32" />
+                  <bt:Image size="80" resid="BiblioAudit.Icon80" />
+                </Icon>
+
+                <Control xsi:type="Button" id="BiblioAudit.OpenTaskpaneButton">
+                  <Label resid="BiblioAudit.ButtonLabel" />
+                  <Supertip>
+                    <Title resid="BiblioAudit.ButtonLabel" />
+                    <Description resid="BiblioAudit.ButtonTooltip" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="BiblioAudit.Icon16" />
+                    <bt:Image size="32" resid="BiblioAudit.Icon32" />
+                    <bt:Image size="80" resid="BiblioAudit.Icon80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>BiblioAuditTaskpane</TaskpaneId>
+                    <SourceLocation resid="BiblioAudit.TaskpaneUrl" />
+                  </Action>
+                </Control>
+
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+
+    <Resources>
+      <bt:Images>
+        <bt:Image id="BiblioAudit.Icon16" DefaultValue="https://localhost:3000/assets/icon-16.png" />
+        <bt:Image id="BiblioAudit.Icon32" DefaultValue="https://localhost:3000/assets/icon-32.png" />
+        <bt:Image id="BiblioAudit.Icon80" DefaultValue="https://localhost:3000/assets/icon-80.png" />
+      </bt:Images>
+
+      <bt:Urls>
+        <bt:Url id="BiblioAudit.TaskpaneUrl" DefaultValue="https://localhost:3000/src/taskpane/taskpane.html" />
+      </bt:Urls>
+
+      <bt:ShortStrings>
+        <bt:String id="BiblioAudit.GroupLabel" DefaultValue="Аудит цитирования" />
+        <bt:String id="BiblioAudit.ButtonLabel" DefaultValue="BiblioAudit" />
+      </bt:ShortStrings>
+
+      <bt:LongStrings>
+        <bt:String id="BiblioAudit.ButtonTooltip" DefaultValue="Открыть панель аудита: сверка внутритекстовых ссылок со списком литературы, мёртвые источники, фантомные ссылки, пакетные интервалы." />
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

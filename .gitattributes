@@ -1,0 +1,4 @@
+# Скрипты Windows: PowerShell и VBE ожидают CRLF, .cmd хранятся в CP1251.
+*.bas text eol=crlf
+vba/*.ps1 text eol=crlf
+*.cmd -text
